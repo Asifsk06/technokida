@@ -1,16 +1,753 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CCTV Network Topology Designer | TechnoKida</title><meta name="description" content="Design CCTV networks with cameras, switches, NVRs and Ethernet or fiber connections."><link rel="canonical" href="https://technokida.com/cctv-topology-designer"><style>
-*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:#f1f5f9;color:#17243c}header{background:white;padding:12px 24px;border-bottom:1px solid #dbe3ee;display:flex;align-items:center;gap:20px}header img{width:160px}main{max-width:1500px;margin:auto;padding:20px}h1{font-size:25px;margin:0 0 6px}p{color:#64748b}button,select,input{font:inherit;border:1px solid #cbd5e1;border-radius:7px;padding:9px;background:white;color:inherit}button{cursor:pointer}button:hover,button.active{background:#dbeafe;border-color:#2563eb}button.primary{background:#2554c7;color:white}button:disabled{opacity:.5;cursor:default}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.layout{display:grid;grid-template-columns:175px minmax(0,1fr) 240px;gap:12px}.panel{background:white;border:1px solid #dbe3ee;border-radius:12px;padding:14px}.panel h2{font-size:15px;margin:0 0 12px}.palette button{display:block;width:100%;margin-bottom:8px;text-align:left}.workspace{overflow:auto;background:white;border:1px solid #cbd5e1;border-radius:12px;min-height:550px}svg{display:block;width:100%;min-width:650px;height:auto;touch-action:none;background-image:radial-gradient(#cbd5e1 1px,transparent 1px);background-size:18px 18px}.node{cursor:grab}.node.selected rect.body{stroke:#2563eb;stroke-width:3}.node text{pointer-events:none}.edge{cursor:pointer}.panel label{display:block;margin:12px 0 4px;font-size:12px;color:#475569}.panel input,.panel select{width:100%}.status{padding:10px;background:#e2e8f0;border-radius:7px;margin-top:12px}footer{text-align:center;padding:24px;color:#64748b}@media(max-width:900px){.layout{grid-template-columns:1fr}.palette button{display:inline-block;width:auto}.workspace{min-height:0}}@media print{header,.toolbar,.palette,.properties,.status,footer{display:none}.layout{display:block}.workspace{border:0}svg{min-width:0}main{padding:0}}
-.node{touch-action:none}#reportPanel{margin-top:16px}#reportPanel table{border-collapse:collapse;width:100%;margin:12px 0}#reportPanel td,#reportPanel th{border:1px solid #cbd5e1;padding:8px;text-align:left}#reportPanel h3{margin-top:20px}@media print{#reportPanel{display:block!important;break-before:page}.workspace{min-height:0;overflow:visible}svg{max-height:170mm}#reportPanel tr{break-inside:avoid}}
-</style></head><body><header><a href="/"><img src="/TechnoKida_3x1_3000x1000.png" alt="TechnoKida"></a><span>Your Digital Problem Solver</span></header><main><h1>CCTV Network Topology Designer</h1><p>Place devices, connect links and edit equipment properties.</p><div class="toolbar"><button id="move" class="active">Select / Move</button><button id="connect">Connect devices</button><select id="medium" aria-label="Cable type"><option>Ethernet</option><option>Fiber</option></select><button id="del">Delete selected</button><button id="sample">Sample network</button><button id="save">Save project</button><button id="load">Load project</button><input type="file" id="file" accept=".json" hidden><button id="report">Generate Report</button><button id="print">Print / PDF</button><button id="clear">Clear</button></div><div class="layout"><aside class="panel palette"><h2>Devices</h2><div id="palette"></div><p>Click to add or drag onto the canvas.</p></aside><section class="workspace"><svg id="canvas" viewBox="0 0 1000 650" aria-label="Network design canvas"></svg></section><aside class="panel properties"><h2>Properties</h2><div id="props">Select a device or cable.</div></aside></div><div class="status" id="status" role="status">Ready. Add a device to start.</div><section class="panel" id="reportPanel" hidden></section></main><footer>© 2026 TechnoKida. All rights reserved.</footer><script>
-'use strict';const $=id=>document.getElementById(id),svg=$('canvas'),NS='http://www.w3.org/2000/svg';let nodes=[],edges=[],selected=null,mode='move',start=null,drag=null,seq=1;const types={'Camera':'CAM','Camera group':'CAMS','PoE switch':'PoE','Core switch':'SW','NVR':'NVR','Router':'RTR','PC / Monitor':'PC','Server':'SRV'};const msg=s=>$('status').textContent=s;function el(tag,a={},t){let e=document.createElementNS(NS,tag);for(let k in a)e.setAttribute(k,a[k]);if(t!==undefined)e.textContent=t;return e}function point(e){let p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}function add(type,x=100+(nodes.length%5)*175,y=85+Math.floor(nodes.length/5)%5*110){if(!Object.hasOwn(types,type))return;let id='n'+seq++;nodes.push({id,type,name:type+' '+id.slice(1),x:Math.max(70,Math.min(930,x)),y:Math.max(45,Math.min(605,y)),count:1,bitrate:4,watts:7.5,ports:24,speed:1000,capacity:56,budget:370,channels:32,incoming:256});selected={kind:'node',id};render();msg('Device added. Drag to position.')}function setMode(m){mode=m;start=null;$('move').classList.toggle('active',m==='move');$('connect').classList.toggle('active',m==='connect');msg(m==='connect'?'Select the first device, then the second.':'Select or drag a device.');render()}
+<!DOCTYPE html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1" name="viewport"/>
+  <title>
+   CCTV Network Topology Designer | TechnoKida
+  </title>
+  <link href="/TechnoKida_Icon_512x512.png" rel="icon" sizes="512x512" type="image/png"/>
+  <meta content="Design CCTV networks with cameras, switches, NVRs and Ethernet or fiber connections." name="description"/>
+  <link href="https://technokida.com/cctv-topology-designer" rel="canonical"/>
+  <style>
+   
+* {
+    box-sizing:border-box;
+}
+
+body {
+    margin:0;
+    font:14px system-ui,sans-serif;
+    background:#f1f5f9;
+    color:#17243c;
+}
+
+header {
+    background:white;
+    padding:12px 24px;
+    border-bottom:1px solid #dbe3ee;
+    display:flex;
+    align-items:center;
+    gap:20px;
+}
+
+header img {
+    width:160px;
+}
+
+main {
+    max-width:1500px;
+    margin:auto;
+    padding:20px;
+}
+
+h1 {
+    font-size:25px;
+    margin:0 0 6px;
+}
+
+p {
+    color:#64748b;
+}
+
+button,select,input {
+    font:inherit;
+    border:1px solid #cbd5e1;
+    border-radius:7px;
+    padding:9px;
+    background:white;
+    color:inherit;
+}
+
+button {
+    cursor:pointer;
+}
+
+button:hover,button.active {
+    background:#dbeafe;
+    border-color:#2563eb;
+}
+
+button.primary {
+    background:#2554c7;
+    color:white;
+}
+
+button:disabled {
+    opacity:.5;
+    cursor:default;
+}
+
+.toolbar {
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    margin:14px 0;
+}
+
+.layout {
+    display:grid;
+    grid-template-columns:175px minmax(0,1fr) 240px;
+    gap:12px;
+}
+
+.panel {
+    background:white;
+    border:1px solid #dbe3ee;
+    border-radius:12px;
+    padding:14px;
+}
+
+.panel h2 {
+    font-size:15px;
+    margin:0 0 12px;
+}
+
+.palette button {
+    display:block;
+    width:100%;
+    margin-bottom:8px;
+    text-align:left;
+}
+
+.workspace {
+    overflow:auto;
+    background:white;
+    border:1px solid #cbd5e1;
+    border-radius:12px;
+    min-height:550px;
+}
+
+svg {
+    display:block;
+    width:100%;
+    min-width:650px;
+    height:auto;
+    touch-action:none;
+    background-image:radial-gradient(#cbd5e1 1px,transparent 1px);
+    background-size:18px 18px;
+}
+
+.node {
+    cursor:grab;
+}
+
+.node.selected rect.body {
+    stroke:#2563eb;
+    stroke-width:3;
+}
+
+.node text {
+    pointer-events:none;
+}
+
+.edge {
+    cursor:pointer;
+}
+
+.panel label {
+    display:block;
+    margin:12px 0 4px;
+    font-size:12px;
+    color:#475569;
+}
+
+.panel input,.panel select {
+    width:100%;
+}
+
+.status {
+    padding:10px;
+    background:#e2e8f0;
+    border-radius:7px;
+    margin-top:12px;
+}
+
+footer {
+    text-align:center;
+    padding:24px;
+    color:#64748b;
+}
+
+@media(max-width:900px) {
+    .layout {
+        grid-template-columns:1fr;
+    }
+
+    .palette button {
+        display:inline-block;
+        width:auto;
+    }
+
+    .workspace {
+        min-height:0;
+    }
+
+}
+
+@media print {
+    header,.toolbar,.palette,.properties,.status,footer {
+        display:none;
+    }
+
+    .layout {
+        display:block;
+    }
+
+    .workspace {
+        border:0;
+    }
+
+    svg {
+        min-width:0;
+    }
+
+    main {
+        padding:0;
+    }
+
+}
+
+.node {
+    touch-action:none;
+}
+
+#reportPanel {
+    margin-top:16px;
+}
+
+#reportPanel table {
+    border-collapse:collapse;
+    width:100%;
+    margin:12px 0;
+}
+
+#reportPanel td,#reportPanel th {
+    border:1px solid #cbd5e1;
+    padding:8px;
+    text-align:left;
+}
+
+#reportPanel h3 {
+    margin-top:20px;
+}
+
+@media print {
+    #reportPanel {
+        display:block!important;
+        break-before:page;
+    }
+
+    .workspace {
+        min-height:0;
+        overflow:visible;
+    }
+
+    svg {
+        max-height:170mm;
+    }
+
+    #reportPanel tr {
+        break-inside:avoid;
+    }
+
+}
+
+
+  </style>
+ </head>
+ <body>
+  <header>
+   <a href="/">
+    <img alt="TechnoKida" src="/TechnoKida_3x1_3000x1000.png"/>
+   </a>
+   <span>
+    Your Digital Problem Solver
+   </span>
+  </header>
+  <main>
+   <h1>
+    CCTV Network Topology Designer
+   </h1>
+   <p>
+    Place devices, connect links and edit equipment properties.
+   </p>
+   <div class="toolbar">
+    <button class="active" id="move">
+     Select / Move
+    </button>
+    <button id="connect">
+     Connect devices
+    </button>
+    <select aria-label="Cable type" id="medium">
+     <option>
+      Ethernet
+     </option>
+     <option>
+      Fiber
+     </option>
+    </select>
+    <button id="del">
+     Delete selected
+    </button>
+    <button id="sample">
+     Sample network
+    </button>
+    <button id="save">
+     Save project
+    </button>
+    <button id="load">
+     Load project
+    </button>
+    <input accept=".json" hidden="" id="file" type="file"/>
+    <button id="report">
+     Generate Report
+    </button>
+    <button id="print">
+     Print / PDF
+    </button>
+    <button id="clear">
+     Clear
+    </button>
+   </div>
+   <div class="layout">
+    <aside class="panel palette">
+     <h2>
+      Devices
+     </h2>
+     <div id="palette">
+     </div>
+     <p>
+      Click to add or drag onto the canvas.
+     </p>
+    </aside>
+    <section class="workspace">
+     <svg aria-label="Network design canvas" id="canvas" viewbox="0 0 1000 650">
+     </svg>
+    </section>
+    <aside class="panel properties">
+     <h2>
+      Properties
+     </h2>
+     <div id="props">
+      Select a device or cable.
+     </div>
+    </aside>
+   </div>
+   <div class="status" id="status" role="status">
+    Ready. Add a device to start.
+   </div>
+   <section class="panel" hidden="" id="reportPanel">
+   </section>
+  </main>
+  <footer>
+   © 2026 TechnoKida. All rights reserved.
+  </footer>
+  <script>
+   
+'use strict';
+const $=id=>document.getElementById(id),svg=$('canvas'),NS='http://www.w3.org/2000/svg';
+let nodes=[],edges=[],selected=null,mode='move',start=null,drag=null,seq=1;
+const types={
+    'Camera':'CAM','Camera group':'CAMS','PoE switch':'PoE','Core switch':'SW','NVR':'NVR','Router':'RTR','PC / Monitor':'PC','Server':'SRV'
+};
+const msg=s=>$('status').textContent=s;
+function el(tag,a={
+},t){
+    let e=document.createElementNS(NS,tag);
+    for(let k in a)e.setAttribute(k,a[k]);
+    if(t!==undefined)e.textContent=t;
+    return e
+}function point(e){
+    let p=svg.createSVGPoint();
+    p.x=e.clientX;
+    p.y=e.clientY;
+    return p.matrixTransform(svg.getScreenCTM().inverse())
+}function add(type,x=100+(nodes.length%5)*175,y=85+Math.floor(nodes.length/5)%5*110){
+    if(!Object.hasOwn(types,type))return;
+    let id='n'+seq++;
+    nodes.push({
+        id,type,name:type+' '+id.slice(1),x:Math.max(70,Math.min(930,x)),y:Math.max(45,Math.min(605,y)),count:1,bitrate:4,watts:7.5,ports:24,speed:1000,capacity:56,budget:370,channels:32,incoming:256
+    });
+    selected={
+        kind:'node',id
+    };
+    render();
+    msg('Device added. Drag to position.')
+}function setMode(m){
+    mode=m;
+    start=null;
+    $('move').classList.toggle('active',m==='move');
+    $('connect').classList.toggle('active',m==='connect');
+    msg(m==='connect'?'Select the first device, then the second.':'Select or drag a device.');
+    render()
+}
 const isCam=n=>n.type.startsWith('Camera'),isSwitch=n=>n.type.includes('switch');
-function other(e,id){return nodes.find(n=>n.id===(e.a===id?e.b:e.a))}
-function incident(id){return edges.filter(e=>e.a===id||e.b===id)}
-function used(n){return incident(n.id).reduce((v,e)=>{let o=other(e,n.id);return v+(isCam(o)?o.count:1)},0)}
-function portError(){for(let n of nodes){if(isSwitch(n)&&used(n)>n.ports)return `${n.name}: ${used(n)} ports required, only ${n.ports} available.`;if(isCam(n)&&incident(n.id).length>1)return `${n.name}: only one network connection allowed.`}return ''}
-function analyze(){let warnings=[],traffic=new Map(edges.map(e=>[e.id,0])),recorders=nodes.filter(n=>n.type==='NVR'||n.type==='Server'),assigned=new Map(recorders.map(n=>[n.id,{count:0,rate:0}]));let pe=portError();if(pe)warnings.push(pe);for(let c of nodes.filter(isCam)){let paths=[];let q=[{id:c.id,path:[],seen:new Set([c.id])}];let visited=new Set([c.id]);while(q.length){let cur=q.shift();let n=nodes.find(n=>n.id===cur.id);if(recorders.includes(n)){paths.push(cur);continue}if(n!==c&&!isSwitch(n)&&n.type!=='Router')continue;for(let e of incident(cur.id)){let o=other(e,cur.id);if(!visited.has(o.id)){visited.add(o.id);q.push({id:o.id,path:[...cur.path,e]})}}}let chosen=c.target?paths.find(p=>p.id===c.target):paths.length===1?paths[0]:null;if(!chosen){warnings.push(c.name+': '+(paths.length?'assign a reachable recorder in Properties':'no reachable recorder'));continue}let a=assigned.get(chosen.id);a.count+=c.count;a.rate+=c.count*c.bitrate;for(let e of chosen.path)traffic.set(e.id,traffic.get(e.id)+c.count*c.bitrate)}let rows=edges.map(e=>{let a=nodes.find(n=>n.id===e.a),b=nodes.find(n=>n.id===e.b),cam=isCam(a)?a:isCam(b)?b:null;let cap=Math.min(e.speed,...[a,b].filter(n=>!isCam(n)).map(n=>n.speed));let rate=traffic.get(e.id),load=cam?rate/cam.count:rate;let status=load>cap?'OVERLOAD':load*1.2>cap?'LOW HEADROOM':'OK';if(status!=='OK')warnings.push(a.name+' — '+b.name+': '+status);return {e,a,b,rate,load,cap,status}});let switches=nodes.filter(isSwitch).map(n=>{let load=incident(n.id).reduce((v,e)=>v+traffic.get(e.id),0)/1000;let status=load>n.capacity?'OVERLOAD':load*1.2>n.capacity?'LOW HEADROOM':'OK';if(status!=='OK')warnings.push(n.name+': switching capacity '+status);return {n,load,status}});for(let n of recorders){let a=assigned.get(n.id);if(a.count>n.channels||a.rate>n.incoming)warnings.push(n.name+': recorder capacity exceeded');else if(a.rate*1.2>n.incoming)warnings.push(n.name+': recorder low headroom')}return {warnings,rows,switches,assigned,recorders}}
-function report(){let a=analyze(),p=$('reportPanel');p.replaceChildren();p.hidden=false;function heading(t){let h=document.createElement('h3');h.textContent=t;p.append(h)}function line(t){let x=document.createElement('p');x.textContent=t;p.append(x)}function table(headers,rows){let t=document.createElement('table');for(let [i,r] of [headers,...rows].entries()){let tr=t.insertRow();for(let v of r){let td=document.createElement(i?'td':'th');td.textContent=v;tr.append(td)}}p.append(t)}heading('TechnoKida — CCTV Network Technical Report');line('Generated: '+new Date().toLocaleString());line('Total cameras: '+nodes.filter(isCam).reduce((v,n)=>v+n.count,0)+' | Source bandwidth: '+nodes.filter(isCam).reduce((v,n)=>v+n.count*n.bitrate,0).toFixed(2)+' Mbps');heading('Switch capacity');table(['Switch','Ports used / total','RX + TX (Gbps)','Capacity (Gbps)','Status'],a.switches.map(({n,load,status})=>[n.name,used(n)+' / '+n.ports,load.toFixed(3),n.capacity,status]));heading('Link bandwidth');table(['Connection','Total Mbps','Per-port Mbps','Port limit Mbps','Status'],a.rows.map(r=>[r.a.name+' — '+r.b.name,r.rate.toFixed(2),r.load.toFixed(2),r.cap,r.status]));heading('Recorder capacity');table(['Recorder','Channels used / total','Incoming Mbps','Limit Mbps'],a.recorders.map(n=>[n.name,a.assigned.get(n.id).count+' / '+n.channels,a.assigned.get(n.id).rate.toFixed(2),n.incoming]));heading('Warnings');line(a.warnings.length?a.warnings.join(' | '):'No issues detected in modeled traffic.');line('Assumptions: one recording destination per camera, shortest logical path, 20% planning margin, camera groups use separate physical ports. No live-view traffic, redundancy, PoE or protocol overhead modeled.');line('https://technokida.com/cctv-topology-designer')}
-function render(){let analysis=analyze();svg.replaceChildren();for(let e of edges){let a=nodes.find(n=>n.id===e.a),b=nodes.find(n=>n.id===e.b);if(!a||!b)continue;let g=el('g',{class:'edge'}),active=selected?.id===e.id;g.append(el('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:'transparent','stroke-width':18}),el('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:analysis.rows.find(r=>r.e===e)?.status==='OVERLOAD'?'#dc2626':analysis.rows.find(r=>r.e===e)?.status==='LOW HEADROOM'?'#d97706':active?'#2563eb':'#16a34a','stroke-width':active?4:2,'stroke-dasharray':e.medium==='Fiber'?'7 4':''}),el('text',{x:(a.x+b.x)/2,y:(a.y+b.y)/2-8,'text-anchor':'middle','font-size':12,fill:'#334155',stroke:'white','stroke-width':3,'paint-order':'stroke'},(analysis.rows.find(r=>r.e===e)?.rate||0).toFixed(1)+' / '+e.speed+' Mbps'));g.addEventListener('pointerdown',ev=>{ev.stopPropagation();selected={kind:'edge',id:e.id};render()});svg.append(g)}for(let n of nodes){let g=el('g',{class:'node'+(selected?.id===n.id||start===n.id?' selected':''),transform:`translate(${n.x} ${n.y})`});g.append(el('rect',{class:'body',x:-65,y:-33,width:130,height:66,rx:9,fill:'#fff',stroke:'#94a3b8','stroke-width':1.5}),el('rect',{x:-24,y:-25,width:48,height:25,rx:5,fill:'#17243c'}),el('text',{y:-8,'text-anchor':'middle',fill:'white','font-size':12,'font-weight':700},types[n.type]),el('text',{y:15,'text-anchor':'middle','font-size':12,fill:'#17243c'},n.name.length>19?n.name.slice(0,18)+'…':n.name),el('text',{y:28,'text-anchor':'middle','font-size':10,fill:'#64748b'},n.type.startsWith('Camera')?n.count+' × '+n.bitrate+' Mbps':isSwitch(n)?used(n)+' / '+n.ports+' ports':n.type));g.addEventListener('pointerdown',ev=>{ev.stopPropagation();if(mode==='connect'){if(!start){start=n.id;msg('Select destination device.')}else if(start!==n.id){if(edges.some(e=>(e.a===start&&e.b===n.id)||(e.b===start&&e.a===n.id)))msg('Connection already exists.');else{edges.push({id:'e'+seq++,a:start,b:n.id,medium:$('medium').value,speed:1000,length:0});let error=portError();if(error){edges.pop();msg(error)}else msg('Connection added.');mode='move';$('move').classList.add('active');$('connect').classList.remove('active')}start=null}render();return}selected={kind:'node',id:n.id};let p=point(ev);drag={id:n.id,dx:p.x-n.x,dy:p.y-n.y};svg.setPointerCapture(ev.pointerId);render()});svg.append(g)}properties();if(!$('reportPanel').hidden)report()}
-function properties(){let box=$('props');box.replaceChildren();let obj=selected&&(selected.kind==='node'?nodes:edges).find(n=>n.id===selected.id);if(!obj){box.textContent='Select a device or cable.';return}let fields=selected.kind==='edge'?[['medium','Cable type',['Ethernet','Fiber']],['speed','Link speed (Mbps)'],['length','Cable length (m)']]:[['name','Device name','text'],...(obj.type.startsWith('Camera')?[['count','Camera quantity'],['bitrate','Bitrate per camera (Mbps)'],['watts','Power per camera (W)'],['target','Recording destination',['',...nodes.filter(n=>n.type==='NVR'||n.type==='Server').map(n=>n.id)]]]:obj.type.includes('switch')?[['ports','Total ports'],['speed','Port speed (Mbps)'],['capacity','Switching capacity (Gbps)'],['budget','PoE budget (W)']]:obj.type==='NVR'?[['channels','Channels'],['incoming','Incoming bandwidth (Mbps)'],['speed','Ethernet speed (Mbps)']]:[['speed','Ethernet speed (Mbps)']])];for(let [k,label,kind] of fields){let l=document.createElement('label');l.textContent=label;let i=document.createElement(Array.isArray(kind)?'select':'input');i.id='prop-'+k;l.htmlFor=i.id;if(Array.isArray(kind)){for(let v of kind)i.add(new Option(k==='target'?(nodes.find(n=>n.id===v)?.name||'Auto (one reachable recorder)'):v,v))}else{i.type=kind||'number';if(!kind){i.min=k==='count'||k==='ports'||k==='channels'?1:0;i.step=['count','ports','channels'].includes(k)?1:'any'}}i.value=obj[k]??'';i.onchange=()=>{if(i.type==='number'&&(!i.checkValidity()||i.value==='')){i.value=obj[k];return}let old=obj[k];obj[k]=i.type==='number'?Number(i.value):i.value;let error=portError();if(error){obj[k]=old;msg(error)}render()};box.append(l,i)}}
-svg.addEventListener('pointermove',e=>{if(!drag)return;let n=nodes.find(n=>n.id===drag.id),p=point(e);n.x=Math.max(65,Math.min(935,p.x-drag.dx));n.y=Math.max(34,Math.min(616,p.y-drag.dy));render()});for(let event of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(event,()=>drag=null);svg.addEventListener('pointerdown',()=>{selected=null;start=null;render()});for(let type of Object.keys(types)){let b=document.createElement('button');b.textContent=type;b.draggable=true;b.onclick=()=>add(type);b.ondragstart=e=>e.dataTransfer.setData('text/plain',type);$('palette').append(b)}svg.ondragover=e=>e.preventDefault();svg.ondrop=e=>{e.preventDefault();let p=point(e);add(e.dataTransfer.getData('text/plain'),p.x,p.y)};$('move').onclick=()=>setMode('move');$('connect').onclick=()=>setMode('connect');$('del').onclick=()=>{if(!selected)return;if(selected.kind==='node'){nodes=nodes.filter(n=>n.id!==selected.id);edges=edges.filter(e=>e.a!==selected.id&&e.b!==selected.id)}else edges=edges.filter(e=>e.id!==selected.id);selected=null;start=null;render()};$('clear').onclick=()=>{if(confirm('Clear the entire topology?')){nodes=[];edges=[];selected=null;start=null;render()}};$('sample').onclick=()=>{if(nodes.length&&!confirm('Replace current design with sample?'))return;nodes=[];edges=[];for(let j=0;j<3;j++){add('Camera group',180+j*320,90);nodes.at(-1).count=10;add('PoE switch',180+j*320,240);edges.push({id:'e'+seq++,a:nodes.at(-2).id,b:nodes.at(-1).id,medium:'Ethernet',speed:100,length:0})}add('Core switch',500,410);let core=nodes.at(-1).id;for(let n of nodes.filter(n=>n.type==='PoE switch'))edges.push({id:'e'+seq++,a:n.id,b:core,medium:'Ethernet',speed:1000,length:0});add('NVR',500,560);edges.push({id:'e'+seq++,a:core,b:nodes.at(-1).id,medium:'Ethernet',speed:1000,length:0});selected=null;render();msg('Sample loaded. Camera groups represent multiple physical connections.')};$('save').onclick=()=>{let u=URL.createObjectURL(new Blob([JSON.stringify({version:1,nodes,edges},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='cctv-topology.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};$('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{let d=JSON.parse(await $('file').files[0].text());if(d.version!==1||!Array.isArray(d.nodes)||!Array.isArray(d.edges)||d.nodes.length>500||d.edges.length>2000)throw Error();let ids=new Set();for(let n of d.nodes){if(!/^n\d+$/.test(n.id)||ids.has(n.id)||!Object.hasOwn(types,n.type)||typeof n.name!=='string'||!Number.isFinite(n.x)||!Number.isFinite(n.y))throw Error();ids.add(n.id)}for(let e of d.edges){if(!/^e\d+$/.test(e.id)||ids.has(e.id)||!d.nodes.some(n=>n.id===e.a)||!d.nodes.some(n=>n.id===e.b)||e.a===e.b)throw Error();ids.add(e.id)}let oldNodes=nodes,oldEdges=edges;nodes=d.nodes;edges=d.edges;let error=portError();if(error){nodes=oldNodes;edges=oldEdges;throw Error(error)}seq=Math.max(0,...[...ids].map(id=>Number(id.slice(1))))+1;selected=null;start=null;render();msg('Project loaded.')}catch(e){msg(e.message||'Invalid project file.')}finally{$('file').value=''}};document.addEventListener('keydown',e=>{if(e.key==='Delete'&&!e.target.closest('input,textarea,select,[contenteditable]')){e.preventDefault();$('del').click()}if(e.key==='Escape')setMode('move')});$('report').onclick=()=>{report();$('reportPanel').scrollIntoView({behavior:'smooth'})};$('print').onclick=()=>{report();window.print()};render();
-</script></body></html>
+function other(e,id){
+    return nodes.find(n=>n.id===(e.a===id?e.b:e.a))
+}
+function incident(id){
+    return edges.filter(e=>e.a===id||e.b===id)
+}
+function used(n){
+    return incident(n.id).reduce((v,e)=>{
+        let o=other(e,n.id);
+        return v+(isCam(o)?o.count:1)
+    },0)
+}
+function portError(){
+    for(let n of nodes){
+        if(isSwitch(n)&&used(n)>n.ports)return `${n.name}: ${used(n)} ports required, only ${n.ports} available.`;
+        if(isCam(n)&&incident(n.id).length>1)return `${n.name}: only one network connection allowed.`
+    }return ''
+}
+function analyze(){
+    let warnings=[],traffic=new Map(edges.map(e=>[e.id,0])),recorders=nodes.filter(n=>n.type==='NVR'||n.type==='Server'),assigned=new Map(recorders.map(n=>[n.id,{
+        count:0,rate:0
+    }]));
+    let pe=portError();
+    if(pe)warnings.push(pe);
+    for(let c of nodes.filter(isCam)){
+        let paths=[];
+        let q=[{
+            id:c.id,path:[],seen:new Set([c.id])
+        }];
+        let visited=new Set([c.id]);
+        while(q.length){
+            let cur=q.shift();
+            let n=nodes.find(n=>n.id===cur.id);
+            if(recorders.includes(n)){
+                paths.push(cur);
+                continue
+            }if(n!==c&&!isSwitch(n)&&n.type!=='Router')continue;
+            for(let e of incident(cur.id)){
+                let o=other(e,cur.id);
+                if(!visited.has(o.id)){
+                    visited.add(o.id);
+                    q.push({
+                        id:o.id,path:[...cur.path,e]
+                    })
+                }
+            }
+        }let chosen=c.target?paths.find(p=>p.id===c.target):paths.length===1?paths[0]:null;
+        if(!chosen){
+            warnings.push(c.name+': '+(paths.length?'assign a reachable recorder in Properties':'no reachable recorder'));
+            continue
+        }let a=assigned.get(chosen.id);
+        a.count+=c.count;
+        a.rate+=c.count*c.bitrate;
+        for(let e of chosen.path)traffic.set(e.id,traffic.get(e.id)+c.count*c.bitrate)
+    }let rows=edges.map(e=>{
+        let a=nodes.find(n=>n.id===e.a),b=nodes.find(n=>n.id===e.b),cam=isCam(a)?a:isCam(b)?b:null;
+        let cap=Math.min(e.speed,...[a,b].filter(n=>!isCam(n)).map(n=>n.speed));
+        let rate=traffic.get(e.id),load=cam?rate/cam.count:rate;
+        let status=load>cap?'OVERLOAD':load*1.2>cap?'LOW HEADROOM':'OK';
+        if(status!=='OK')warnings.push(a.name+' — '+b.name+': '+status);
+        return {
+            e,a,b,rate,load,cap,status
+        }
+    });
+    let switches=nodes.filter(isSwitch).map(n=>{
+        let load=incident(n.id).reduce((v,e)=>v+traffic.get(e.id),0)/1000;
+        let status=load>n.capacity?'OVERLOAD':load*1.2>n.capacity?'LOW HEADROOM':'OK';
+        if(status!=='OK')warnings.push(n.name+': switching capacity '+status);
+        return {
+            n,load,status
+        }
+    });
+    for(let n of recorders){
+        let a=assigned.get(n.id);
+        if(a.count>n.channels||a.rate>n.incoming)warnings.push(n.name+': recorder capacity exceeded');
+        else if(a.rate*1.2>n.incoming)warnings.push(n.name+': recorder low headroom')
+    }return {
+        warnings,rows,switches,assigned,recorders
+    }
+}
+function report(){
+    let a=analyze(),p=$('reportPanel');
+    p.replaceChildren();
+    p.hidden=false;
+    function heading(t){
+        let h=document.createElement('h3');
+        h.textContent=t;
+        p.append(h)
+    }function line(t){
+        let x=document.createElement('p');
+        x.textContent=t;
+        p.append(x)
+    }function table(headers,rows){
+        let t=document.createElement('table');
+        for(let [i,r] of [headers,...rows].entries()){
+            let tr=t.insertRow();
+            for(let v of r){
+                let td=document.createElement(i?'td':'th');
+                td.textContent=v;
+                tr.append(td)
+            }
+        }p.append(t)
+    }heading('TechnoKida — CCTV Network Technical Report');
+    line('Generated: '+new Date().toLocaleString());
+    line('Total cameras: '+nodes.filter(isCam).reduce((v,n)=>v+n.count,0)+' | Source bandwidth: '+nodes.filter(isCam).reduce((v,n)=>v+n.count*n.bitrate,0).toFixed(2)+' Mbps');
+    heading('Switch capacity');
+    table(['Switch','Ports used / total','RX + TX (Gbps)','Capacity (Gbps)','Status'],a.switches.map(({
+        n,load,status
+    })=>[n.name,used(n)+' / '+n.ports,load.toFixed(3),n.capacity,status]));
+    heading('Link bandwidth');
+    table(['Connection','Total Mbps','Per-port Mbps','Port limit Mbps','Status'],a.rows.map(r=>[r.a.name+' — '+r.b.name,r.rate.toFixed(2),r.load.toFixed(2),r.cap,r.status]));
+    heading('Recorder capacity');
+    table(['Recorder','Channels used / total','Incoming Mbps','Limit Mbps'],a.recorders.map(n=>[n.name,a.assigned.get(n.id).count+' / '+n.channels,a.assigned.get(n.id).rate.toFixed(2),n.incoming]));
+    heading('Warnings');
+    line(a.warnings.length?a.warnings.join(' | '):'No issues detected in modeled traffic.');
+    line('Assumptions: one recording destination per camera, shortest logical path, 20% planning margin, camera groups use separate physical ports. No live-view traffic, redundancy, PoE or protocol overhead modeled.');
+    line('https://technokida.com/cctv-topology-designer')
+}
+function render(){
+    let analysis=analyze();
+    svg.replaceChildren();
+    for(let e of edges){
+        let a=nodes.find(n=>n.id===e.a),b=nodes.find(n=>n.id===e.b);
+        if(!a||!b)continue;
+        let g=el('g',{
+            class:'edge'
+        }),active=selected?.id===e.id;
+        g.append(el('line',{
+            x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:'transparent','stroke-width':18
+        }),el('line',{
+            x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:analysis.rows.find(r=>r.e===e)?.status==='OVERLOAD'?'#dc2626':analysis.rows.find(r=>r.e===e)?.status==='LOW HEADROOM'?'#d97706':active?'#2563eb':'#16a34a','stroke-width':active?4:2,'stroke-dasharray':e.medium==='Fiber'?'7 4':''
+        }),el('text',{
+            x:(a.x+b.x)/2,y:(a.y+b.y)/2-8,'text-anchor':'middle','font-size':12,fill:'#334155',stroke:'white','stroke-width':3,'paint-order':'stroke'
+        },(analysis.rows.find(r=>r.e===e)?.rate||0).toFixed(1)+' / '+e.speed+' Mbps'));
+        g.addEventListener('pointerdown',ev=>{
+            ev.stopPropagation();
+            selected={
+                kind:'edge',id:e.id
+            };
+            render()
+        });
+        svg.append(g)
+    }for(let n of nodes){
+        let g=el('g',{
+            class:'node'+(selected?.id===n.id||start===n.id?' selected':''),transform:`translate(${n.x} ${n.y})`
+        });
+        g.append(el('rect',{
+            class:'body',x:-65,y:-33,width:130,height:66,rx:9,fill:'#fff',stroke:'#94a3b8','stroke-width':1.5
+        }),el('rect',{
+            x:-24,y:-25,width:48,height:25,rx:5,fill:'#17243c'
+        }),el('text',{
+            y:-8,'text-anchor':'middle',fill:'white','font-size':12,'font-weight':700
+        },types[n.type]),el('text',{
+            y:15,'text-anchor':'middle','font-size':12,fill:'#17243c'
+        },n.name.length>19?n.name.slice(0,18)+'…':n.name),el('text',{
+            y:28,'text-anchor':'middle','font-size':10,fill:'#64748b'
+        },n.type.startsWith('Camera')?n.count+' × '+n.bitrate+' Mbps':isSwitch(n)?used(n)+' / '+n.ports+' ports':n.type));
+        g.addEventListener('pointerdown',ev=>{
+            ev.stopPropagation();
+            if(mode==='connect'){
+                if(!start){
+                    start=n.id;
+                    msg('Select destination device.')
+                }else if(start!==n.id){
+                    if(edges.some(e=>(e.a===start&&e.b===n.id)||(e.b===start&&e.a===n.id)))msg('Connection already exists.');
+                    else{
+                        edges.push({
+                            id:'e'+seq++,a:start,b:n.id,medium:$('medium').value,speed:1000,length:0
+                        });
+                        let error=portError();
+                        if(error){
+                            edges.pop();
+                            msg(error)
+                        }else msg('Connection added.');
+                        mode='move';
+                        $('move').classList.add('active');
+                        $('connect').classList.remove('active')
+                    }start=null
+                }render();
+                return
+            }selected={
+                kind:'node',id:n.id
+            };
+            let p=point(ev);
+            drag={
+                id:n.id,dx:p.x-n.x,dy:p.y-n.y
+            };
+            svg.setPointerCapture(ev.pointerId);
+            render()
+        });
+        svg.append(g)
+    }properties();
+    if(!$('reportPanel').hidden)report()
+}
+function properties(){
+    let box=$('props');
+    box.replaceChildren();
+    let obj=selected&&(selected.kind==='node'?nodes:edges).find(n=>n.id===selected.id);
+    if(!obj){
+        box.textContent='Select a device or cable.';
+        return
+    }let fields=selected.kind==='edge'?[['medium','Cable type',['Ethernet','Fiber']],['speed','Link speed (Mbps)'],['length','Cable length (m)']]:[['name','Device name','text'],...(obj.type.startsWith('Camera')?[['count','Camera quantity'],['bitrate','Bitrate per camera (Mbps)'],['watts','Power per camera (W)'],['target','Recording destination',['',...nodes.filter(n=>n.type==='NVR'||n.type==='Server').map(n=>n.id)]]]:obj.type.includes('switch')?[['ports','Total ports'],['speed','Port speed (Mbps)'],['capacity','Switching capacity (Gbps)'],['budget','PoE budget (W)']]:obj.type==='NVR'?[['channels','Channels'],['incoming','Incoming bandwidth (Mbps)'],['speed','Ethernet speed (Mbps)']]:[['speed','Ethernet speed (Mbps)']])];
+    for(let [k,label,kind] of fields){
+        let l=document.createElement('label');
+        l.textContent=label;
+        let i=document.createElement(Array.isArray(kind)?'select':'input');
+        i.id='prop-'+k;
+        l.htmlFor=i.id;
+        if(Array.isArray(kind)){
+            for(let v of kind)i.add(new Option(k==='target'?(nodes.find(n=>n.id===v)?.name||'Auto (one reachable recorder)'):v,v))
+        }else{
+            i.type=kind||'number';
+            if(!kind){
+                i.min=k==='count'||k==='ports'||k==='channels'?1:0;
+                i.step=['count','ports','channels'].includes(k)?1:'any'
+            }
+        }i.value=obj[k]??'';
+        i.onchange=()=>{
+            if(i.type==='number'&&(!i.checkValidity()||i.value==='')){
+                i.value=obj[k];
+                return
+            }let old=obj[k];
+            obj[k]=i.type==='number'?Number(i.value):i.value;
+            let error=portError();
+            if(error){
+                obj[k]=old;
+                msg(error)
+            }render()
+        };
+        box.append(l,i)
+    }
+}
+svg.addEventListener('pointermove',e=>{
+    if(!drag)return;
+    let n=nodes.find(n=>n.id===drag.id),p=point(e);
+    n.x=Math.max(65,Math.min(935,p.x-drag.dx));
+    n.y=Math.max(34,Math.min(616,p.y-drag.dy));
+    render()
+});
+for(let event of ['pointerup','pointercancel','lostpointercapture'])svg.addEventListener(event,()=>drag=null);
+svg.addEventListener('pointerdown',()=>{
+    selected=null;
+    start=null;
+    render()
+});
+for(let type of Object.keys(types)){
+    let b=document.createElement('button');
+    b.textContent=type;
+    b.draggable=true;
+    b.onclick=()=>add(type);
+    b.ondragstart=e=>e.dataTransfer.setData('text/plain',type);
+    $('palette').append(b)
+}svg.ondragover=e=>e.preventDefault();
+svg.ondrop=e=>{
+    e.preventDefault();
+    let p=point(e);
+    add(e.dataTransfer.getData('text/plain'),p.x,p.y)
+};
+$('move').onclick=()=>setMode('move');
+$('connect').onclick=()=>setMode('connect');
+$('del').onclick=()=>{
+    if(!selected)return;
+    if(selected.kind==='node'){
+        nodes=nodes.filter(n=>n.id!==selected.id);
+        edges=edges.filter(e=>e.a!==selected.id&&e.b!==selected.id)
+    }else edges=edges.filter(e=>e.id!==selected.id);
+    selected=null;
+    start=null;
+    render()
+};
+$('clear').onclick=()=>{
+    if(confirm('Clear the entire topology?')){
+        nodes=[];
+        edges=[];
+        selected=null;
+        start=null;
+        render()
+    }
+};
+$('sample').onclick=()=>{
+    if(nodes.length&&!confirm('Replace current design with sample?'))return;
+    nodes=[];
+    edges=[];
+    for(let j=0;
+    j<3;
+    j++){
+        add('Camera group',180+j*320,90);
+        nodes.at(-1).count=10;
+        add('PoE switch',180+j*320,240);
+        edges.push({
+            id:'e'+seq++,a:nodes.at(-2).id,b:nodes.at(-1).id,medium:'Ethernet',speed:100,length:0
+        })
+    }add('Core switch',500,410);
+    let core=nodes.at(-1).id;
+    for(let n of nodes.filter(n=>n.type==='PoE switch'))edges.push({
+        id:'e'+seq++,a:n.id,b:core,medium:'Ethernet',speed:1000,length:0
+    });
+    add('NVR',500,560);
+    edges.push({
+        id:'e'+seq++,a:core,b:nodes.at(-1).id,medium:'Ethernet',speed:1000,length:0
+    });
+    selected=null;
+    render();
+    msg('Sample loaded. Camera groups represent multiple physical connections.')
+};
+$('save').onclick=()=>{
+    let u=URL.createObjectURL(new Blob([JSON.stringify({
+        version:1,nodes,edges
+    },null,2)],{
+        type:'application/json'
+    })),a=document.createElement('a');
+    a.href=u;
+    a.download='cctv-topology.json';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(u),1000)
+};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+    try{
+        let d=JSON.parse(await $('file').files[0].text());
+        if(d.version!==1||!Array.isArray(d.nodes)||!Array.isArray(d.edges)||d.nodes.length>500||d.edges.length>2000)throw Error();
+        let ids=new Set();
+        for(let n of d.nodes){
+            if(!/^n\d+$/.test(n.id)||ids.has(n.id)||!Object.hasOwn(types,n.type)||typeof n.name!=='string'||!Number.isFinite(n.x)||!Number.isFinite(n.y))throw Error();
+            ids.add(n.id)
+        }for(let e of d.edges){
+            if(!/^e\d+$/.test(e.id)||ids.has(e.id)||!d.nodes.some(n=>n.id===e.a)||!d.nodes.some(n=>n.id===e.b)||e.a===e.b)throw Error();
+            ids.add(e.id)
+        }let oldNodes=nodes,oldEdges=edges;
+        nodes=d.nodes;
+        edges=d.edges;
+        let error=portError();
+        if(error){
+            nodes=oldNodes;
+            edges=oldEdges;
+            throw Error(error)
+        }seq=Math.max(0,...[...ids].map(id=>Number(id.slice(1))))+1;
+        selected=null;
+        start=null;
+        render();
+        msg('Project loaded.')
+    }catch(e){
+        msg(e.message||'Invalid project file.')
+    }finally{
+        $('file').value=''
+    }
+};
+document.addEventListener('keydown',e=>{
+    if(e.key==='Delete'&&!e.target.closest('input,textarea,select,[contenteditable]')){
+        e.preventDefault();
+        $('del').click()
+    }if(e.key==='Escape')setMode('move')
+});
+$('report').onclick=()=>{
+    report();
+    $('reportPanel').scrollIntoView({
+        behavior:'smooth'
+    })
+};
+$('print').onclick=()=>{
+    report();
+    window.print()
+};
+render();
+
+  </script>
+ </body>
+</html>
